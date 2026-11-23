@@ -63,6 +63,7 @@ packaging/speech/output/
 # IDE 与系统
 .idea/
 .vscode/
+.claude/
 *.swp
 .DS_Store
 Thumbs.db
@@ -82,3 +83,6 @@ blob-report/
 plugins/comfy-provider-plus/node_modules/
 plugins/comfy-provider-plus/dist/
 
+# Understand Anything 本地分析产物（知识图谱、指纹、课时、中间文件等）
+.ua/
+.understand-anything/
