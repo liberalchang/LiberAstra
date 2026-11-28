@@ -1,4 +1,4 @@
-# `@openclaw/comfy-provider-plus`（`comfy-plus`）
+# `comfy-provider-plus`（`comfy-plus`）
 
 基于官方 `@openclaw/comfy-provider@2026.11.10` 二次开发的独立 OpenClaw 图片插件：
 

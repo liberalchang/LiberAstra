@@ -1,5 +1,6 @@
 node_modules/
 dist/
+reports/
 *.tsbuildinfo
 docs/phase0-raw/object_info.json
 docs/phase0-raw/*.png
