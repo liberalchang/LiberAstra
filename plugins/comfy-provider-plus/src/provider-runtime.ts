@@ -194,6 +194,8 @@ async function generateComfyPlusImageInner(req: GenerateImageRequestLike): Promi
     timeoutMs: req.timeoutMs ?? config.timeoutMs,
     pollIntervalMs: config.pollIntervalMs,
     maxUploadBytes: config.maxUploadBytes,
+    maxResponseBytes: config.maxUploadBytes,
+    allowPrivateNetwork: config.allowPrivateNetwork,
     signal: req.signal,
   });
 

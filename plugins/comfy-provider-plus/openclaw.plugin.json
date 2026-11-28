@@ -1,5 +1,6 @@
 {
   "id": "comfy-plus",
+  "name": "ComfyUI Provider Plus",
   "categories": ["media"],
   "activation": {
     "onStartup": false

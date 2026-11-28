@@ -6,6 +6,10 @@ import {
   isComfyPlusError,
   redactSensitive,
 } from "./errors.js";
+import {
+  assertUrlAllowedByPrivateNetworkPolicy,
+  MAX_FETCH_REDIRECTS,
+} from "./network-policy.js";
 import type { ComfyPrompt, InputImage } from "../types.js";
 
 export type ComfyClientOptions = {
@@ -13,6 +17,13 @@ export type ComfyClientOptions = {
   timeoutMs: number;
   pollIntervalMs: number;
   maxUploadBytes: number;
+  /** 单次响应体上限；默认与 maxUploadBytes 相同 */
+  maxResponseBytes?: number;
+  /**
+   * 是否允许访问私网/回环主机。
+   * 策略对初始 URL 与每一次 redirect 后的 Location/最终 URL 均强制执行。
+   */
+  allowPrivateNetwork?: boolean;
   /** 单次 history 轮询短超时，默认 20s */
   pollRequestTimeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -33,6 +44,7 @@ const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
 const GIF_SIG = Buffer.from("GIF");
 const RIFF_SIG = Buffer.from("RIFF");
 const WEBP_SIG = Buffer.from("WEBP");
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** 仅认魔数；禁止纯文本冒充 MIME 通过 */
 function detectImageExt(buffer: Buffer, _mimeType: string, _fileName?: string): string {
@@ -61,6 +73,8 @@ export class ComfyClient {
   private readonly timeoutMs: number;
   private readonly pollIntervalMs: number;
   private readonly maxUploadBytes: number;
+  private readonly maxResponseBytes: number;
+  private readonly allowPrivateNetwork: boolean;
   private readonly pollRequestTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
@@ -72,11 +86,15 @@ export class ComfyClient {
     this.timeoutMs = opts.timeoutMs;
     this.pollIntervalMs = opts.pollIntervalMs;
     this.maxUploadBytes = opts.maxUploadBytes;
+    this.maxResponseBytes = opts.maxResponseBytes ?? opts.maxUploadBytes;
+    this.allowPrivateNetwork = opts.allowPrivateNetwork ?? true;
     this.pollRequestTimeoutMs = opts.pollRequestTimeoutMs ?? 20_000;
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? ((ms) => sleep(ms, opts.signal));
     this.signal = opts.signal;
+    // 构造时即校验 baseUrl，避免策略仅停留在配置字段
+    assertUrlAllowedByPrivateNetworkPolicy(this.baseUrl, this.allowPrivateNetwork);
   }
 
   private combineSignal(timeoutMs: number): AbortSignal {
@@ -115,6 +133,132 @@ export class ComfyClient {
       throw err;
     }
     this.assertNotAborted(promptId);
+  }
+
+  /**
+   * 带私网策略的 fetch：redirect:manual，对每一跳 Location 与最终 URL 强制校验。
+   * 默认 fetch 自动跟随 redirect 会绕过主机策略，故此处显式接管。
+   */
+  private async guardedFetch(url: string, init?: RequestInit): Promise<Response> {
+    let current = url;
+    let redirectCount = 0;
+    // 跨跳不复用 body；仅首跳带原始 method/body
+    let method = (init?.method ?? "GET").toUpperCase();
+    let body = init?.body;
+    const headers = init?.headers;
+    const signal = init?.signal;
+
+    while (true) {
+      assertUrlAllowedByPrivateNetworkPolicy(current, this.allowPrivateNetwork);
+      const res = await this.fetchImpl(current, {
+        ...init,
+        method,
+        headers,
+        body,
+        signal,
+        redirect: "manual",
+      });
+
+      if (!REDIRECT_STATUSES.has(res.status)) {
+        // 最终响应 URL（部分实现填 res.url）再校验一次，防止实现层静默改写
+        const finalUrl = typeof res.url === "string" && res.url ? res.url : current;
+        assertUrlAllowedByPrivateNetworkPolicy(finalUrl, this.allowPrivateNetwork);
+        return res;
+      }
+
+      redirectCount += 1;
+      if (redirectCount > MAX_FETCH_REDIRECTS) {
+        throw createComfyError(
+          "VALIDATION_FAILED",
+          `redirect 次数超过上限 ${MAX_FETCH_REDIRECTS}`,
+        );
+      }
+      const location = res.headers.get("location");
+      if (!location) {
+        throw createComfyError(
+          "VALIDATION_FAILED",
+          `redirect 响应缺少 Location（HTTP ${res.status}）`,
+        );
+      }
+      const nextUrl = new URL(location, current).toString();
+      // 对下一跳主机强制执行同一私网策略（不得因自动跟随而绕过）
+      assertUrlAllowedByPrivateNetworkPolicy(nextUrl, this.allowPrivateNetwork);
+
+      // 303 以及非 GET/HEAD 的 301/302：后续改为 GET 且丢弃 body（与常见客户端一致）
+      if (
+        res.status === 303 ||
+        ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")
+      ) {
+        method = "GET";
+        body = undefined;
+      }
+      current = nextUrl;
+    }
+  }
+
+  /** 读取响应体并强制上限，防止过大响应耗尽 gateway 内存 */
+  private async readBodyLimited(res: Response): Promise<Buffer> {
+    const declared = res.headers.get("content-length");
+    if (declared != null && declared !== "") {
+      const n = Number(declared);
+      if (Number.isFinite(n) && n > this.maxResponseBytes) {
+        throw createComfyError(
+          "EXECUTION_FAILED",
+          `响应 Content-Length ${n} 超过上限 ${this.maxResponseBytes} bytes`,
+          { maxResponseBytes: this.maxResponseBytes, contentLength: n },
+        );
+      }
+    }
+
+    if (!res.body || typeof res.body.getReader !== "function") {
+      const ab = await res.arrayBuffer();
+      if (ab.byteLength > this.maxResponseBytes) {
+        throw createComfyError(
+          "EXECUTION_FAILED",
+          `响应体 ${ab.byteLength} bytes 超过上限 ${this.maxResponseBytes} bytes`,
+          { maxResponseBytes: this.maxResponseBytes, size: ab.byteLength },
+        );
+      }
+      return Buffer.from(ab);
+    }
+
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > this.maxResponseBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          /* ignore */
+        }
+        throw createComfyError(
+          "EXECUTION_FAILED",
+          `响应体超过上限 ${this.maxResponseBytes} bytes`,
+          { maxResponseBytes: this.maxResponseBytes, size: total },
+        );
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks.map((c) => Buffer.from(c)));
+  }
+
+  private async readTextLimited(res: Response): Promise<string> {
+    const buf = await this.readBodyLimited(res);
+    return buf.toString("utf8");
+  }
+
+  private async readJsonLimited<T>(res: Response): Promise<T> {
+    const text = await this.readTextLimited(res);
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw createComfyError("EXECUTION_FAILED", "响应 JSON 解析失败");
+    }
   }
 
   /** 本地全量预检：任一张失败则不发网络请求 */
@@ -164,20 +308,20 @@ export class ComfyClient {
         );
         form.set("type", "input");
         form.set("overwrite", "true");
-        const res = await this.fetchImpl(`${this.baseUrl}/upload/image`, {
+        const res = await this.guardedFetch(`${this.baseUrl}/upload/image`, {
           method: "POST",
           body: form,
           signal: this.combineSignal(Math.min(this.timeoutMs, 120_000)),
         });
         if (!res.ok) {
-          const body = redactSensitive(await res.text().catch(() => ""));
+          const body = redactSensitive(await this.readTextLimited(res).catch(() => ""));
           throw createComfyError(
             "UPLOAD_FAILED",
             `第 ${index} 张上传失败: HTTP ${res.status} ${body}`,
             { index },
           );
         }
-        const payload = (await res.json()) as { name?: string; filename?: string };
+        const payload = await this.readJsonLimited<{ name?: string; filename?: string }>(res);
         const uploaded = payload.name || payload.filename;
         if (!uploaded) {
           throw createComfyError("UPLOAD_FAILED", `第 ${index} 张上传响应缺少 filename`, {
@@ -198,17 +342,17 @@ export class ComfyClient {
 
   async submitPrompt(prompt: ComfyPrompt): Promise<string> {
     try {
-      const res = await this.fetchImpl(`${this.baseUrl}/prompt`, {
+      const res = await this.guardedFetch(`${this.baseUrl}/prompt`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt }),
         signal: this.combineSignal(Math.min(this.timeoutMs, 60_000)),
       });
       if (!res.ok) {
-        const body = redactSensitive(await res.text().catch(() => ""));
+        const body = redactSensitive(await this.readTextLimited(res).catch(() => ""));
         throw createComfyError("EXECUTION_FAILED", `提交工作流失败: HTTP ${res.status} ${body}`);
       }
-      const payload = (await res.json()) as { prompt_id?: string; error?: unknown };
+      const payload = await this.readJsonLimited<{ prompt_id?: string; error?: unknown }>(res);
       if (!payload.prompt_id) {
         throw createComfyError(
           "EXECUTION_FAILED",
@@ -229,7 +373,7 @@ export class ComfyClient {
       const remaining = deadline - this.now();
       if (remaining <= 0) break;
       try {
-        const res = await this.fetchImpl(`${this.baseUrl}/history/${promptId}`, {
+        const res = await this.guardedFetch(`${this.baseUrl}/history/${promptId}`, {
           method: "GET",
           signal: this.combineSignal(Math.min(this.pollRequestTimeoutMs, remaining)),
         });
@@ -238,7 +382,7 @@ export class ComfyClient {
           await this.sleepOrAbort(Math.min(this.pollIntervalMs, remaining), promptId);
           continue;
         }
-        const history = (await res.json()) as Record<string, unknown>;
+        const history = await this.readJsonLimited<Record<string, unknown>>(res);
         const entry = (history[promptId] ?? history) as Record<string, unknown>;
         const status = entry.status as { status_str?: string; completed?: boolean; messages?: unknown } | undefined;
         if (status?.status_str === "error") {
@@ -292,7 +436,7 @@ export class ComfyClient {
       type: file.type ?? "output",
     });
     try {
-      const res = await this.fetchImpl(`${this.baseUrl}/view?${query}`, {
+      const res = await this.guardedFetch(`${this.baseUrl}/view?${query}`, {
         method: "GET",
         signal: this.combineSignal(Math.min(this.timeoutMs, 120_000)),
       });
@@ -300,8 +444,8 @@ export class ComfyClient {
         throw createComfyError("EXECUTION_FAILED", `下载输出失败: HTTP ${res.status}`);
       }
       const mimeType = res.headers.get("content-type") || "application/octet-stream";
-      const ab = await res.arrayBuffer();
-      return { buffer: Buffer.from(ab), mimeType, fileName };
+      const buffer = await this.readBodyLimited(res);
+      return { buffer, mimeType, fileName };
     } catch (err) {
       if (isComfyPlusError(err)) throw err;
       throw classifyFetchFailure(err, "下载输出");
@@ -331,7 +475,7 @@ export class ComfyClient {
 
   private async tryCleanup(promptId: string): Promise<void> {
     try {
-      await this.fetchImpl(`${this.baseUrl}/queue`, {
+      await this.guardedFetch(`${this.baseUrl}/queue`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ delete: [promptId] }),
@@ -342,18 +486,18 @@ export class ComfyClient {
     }
     // 仅当 promptId 仍在 queue_running 时 interrupt，避免误伤共享服务器其他任务
     try {
-      const qRes = await this.fetchImpl(`${this.baseUrl}/queue`, {
+      const qRes = await this.guardedFetch(`${this.baseUrl}/queue`, {
         method: "GET",
         signal: AbortSignal.timeout(5_000),
       });
       if (!qRes.ok) return;
-      const queue = (await qRes.json()) as {
+      const queue = await this.readJsonLimited<{
         queue_running?: Array<[unknown, string, ...unknown[]]>;
-      };
+      }>(qRes);
       const running = Array.isArray(queue.queue_running) ? queue.queue_running : [];
       const mine = running.some((item) => Array.isArray(item) && item[1] === promptId);
       if (!mine) return;
-      await this.fetchImpl(`${this.baseUrl}/interrupt`, {
+      await this.guardedFetch(`${this.baseUrl}/interrupt`, {
         method: "POST",
         signal: AbortSignal.timeout(5_000),
       });
