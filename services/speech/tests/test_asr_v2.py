@@ -3,6 +3,8 @@ from __future__ import annotations
 import pytest
 import server
 from fastapi.testclient import TestClient
+from speech_service.api import deps
+from speech_service.workflows import asr_workflow
 
 
 @pytest.fixture()
@@ -10,7 +12,7 @@ def client(tmp_path, monkeypatch) -> TestClient:
     monkeypatch.setenv("LIBER_SPEECH_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("LIBER_SPEECH_RESULTS_DIR", str(tmp_path / "results"))
     monkeypatch.delenv("LIBER_SPEECH_API_KEY", raising=False)
-    server._FILE_STORE = None
+    deps.reset_file_store()
     return TestClient(server.app)
 
 
@@ -43,8 +45,8 @@ def test_asr_v2_json_and_params(client: TestClient, monkeypatch) -> None:
             "model": "large-v3",
         }
 
-    monkeypatch.setattr(server.engine, "default_asr_model", lambda: "large-v3")
-    monkeypatch.setattr(server.engine, "transcribe", fake_transcribe)
+    monkeypatch.setattr(asr_workflow.engine, "default_asr_model", lambda: "large-v3")
+    monkeypatch.setattr(asr_workflow.engine, "transcribe", fake_transcribe)
     file_id = _upload(client)
     response = client.post(
         "/api/v2/asr/transcribe",
@@ -77,8 +79,8 @@ def test_asr_v2_text_and_srt(client: TestClient, monkeypatch) -> None:
             "model": "large-v3",
         }
 
-    monkeypatch.setattr(server.engine, "default_asr_model", lambda: "large-v3")
-    monkeypatch.setattr(server.engine, "transcribe", fake_transcribe)
+    monkeypatch.setattr(asr_workflow.engine, "default_asr_model", lambda: "large-v3")
+    monkeypatch.setattr(asr_workflow.engine, "transcribe", fake_transcribe)
     file_id = _upload(client)
 
     text = client.post(

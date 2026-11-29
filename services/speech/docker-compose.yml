@@ -36,14 +36,9 @@ services:
       - ${LIBER_SPEECH_MODELS_DIR:-speech-models}:/models
       - speech-results:/data/results
       - speech-files:/data/files
-      # 接口代码挂载进容器，改模型列表接口时不用重新构建镜像
+      # 接口代码挂载进容器；收口为入口 + 源码包 + 第三方隔离目录
       - ./server.py:/app/server.py:ro
-      - ./engine.py:/app/engine.py:ro
-      - ./params.py:/app/params.py:ro
-      - ./validation.py:/app/validation.py:ro
-      - ./files.py:/app/files.py:ro
-      - ./help_api.py:/app/help_api.py:ro
-      - ./postprocess.py:/app/postprocess.py:ro
+      - ./speech_service:/app/speech_service:ro
       - ./third_party:/app/third_party:ro
       # 中文分词模型。宿主机已有 ~/.pkuseg 时挂进来，避免再从 GitHub 下载
       - ${PKUSEG_HOST_DIR:-pkuseg-home}:/root/.pkuseg

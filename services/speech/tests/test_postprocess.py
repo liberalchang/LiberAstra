@@ -4,6 +4,7 @@ from pathlib import Path
 
 import postprocess
 import pytest
+from speech_service.adapters import postprocess as postprocess_mod
 
 
 def test_filters() -> None:
@@ -36,7 +37,7 @@ def test_build_commands(tmp_path: Path) -> None:
 
 def test_apply_speed_skips_one(tmp_path: Path, monkeypatch) -> None:
     called: list[list[str]] = []
-    monkeypatch.setattr(postprocess, "_run", lambda args: called.append(args))
+    monkeypatch.setattr(postprocess_mod, "_run", lambda args: called.append(args))
     path = tmp_path / "a.wav"
     path.write_bytes(b"x")
     assert postprocess.apply_speed(path, 1.0) == path
@@ -47,7 +48,7 @@ def test_apply_speed_replaces_output(tmp_path: Path, monkeypatch) -> None:
     def fake_run(args: list[str]) -> None:
         Path(args[-1]).write_bytes(b"processed")
 
-    monkeypatch.setattr(postprocess, "_run", fake_run)
+    monkeypatch.setattr(postprocess_mod, "_run", fake_run)
     path = tmp_path / "a.wav"
     path.write_bytes(b"original")
     postprocess.apply_speed(path, 0.9)
@@ -58,7 +59,7 @@ def test_apply_loudnorm_replaces_output(tmp_path: Path, monkeypatch) -> None:
     def fake_run(args: list[str]) -> None:
         Path(args[-1]).write_bytes(b"normalized")
 
-    monkeypatch.setattr(postprocess, "_run", fake_run)
+    monkeypatch.setattr(postprocess_mod, "_run", fake_run)
     path = tmp_path / "a.wav"
     path.write_bytes(b"original")
     postprocess.apply_loudnorm(path, -16)
