@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import engine
 import pytest
+from speech_service.engine.asr import router as asr_router
 
 
 def test_whisper_kwargs_timestamps_and_filters() -> None:
@@ -65,10 +66,10 @@ def test_transcribe_dispatches_params(monkeypatch) -> None:
         calls["qwen"] = args
         return {"text": "", "chunks": [], "words": []}
 
-    monkeypatch.setattr(engine, "_transcribe_whisper", fake_whisper)
-    monkeypatch.setattr(engine, "_transcribe_qwen", fake_qwen)
-    monkeypatch.setattr(engine, "_drop_tts", lambda: None)
-    monkeypatch.setattr(engine, "_drop_asr", lambda: None)
+    monkeypatch.setattr(asr_router, "_transcribe_whisper", fake_whisper)
+    monkeypatch.setattr(asr_router, "_transcribe_qwen", fake_qwen)
+    monkeypatch.setattr(asr_router, "_drop_tts", lambda: None)
+    monkeypatch.setattr(asr_router, "_drop_asr", lambda: None)
 
     engine.transcribe(
         "a.wav",

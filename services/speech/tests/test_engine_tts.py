@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import engine
 import pytest
+from speech_service.engine.tts import chatterbox as tts_mod
 
 
 class FakeTTS:
@@ -19,9 +20,9 @@ class FakeTTS:
 
 def _install(monkeypatch) -> FakeTTS:
     fake = FakeTTS()
-    monkeypatch.setattr(engine, "_load_tts", lambda model_id: fake)
-    monkeypatch.setattr(engine, "_drop_tts", lambda: None)
-    monkeypatch.setattr(engine, "_drop_asr", lambda: None)
+    monkeypatch.setattr(tts_mod, "_load_tts", lambda model_id: fake)
+    monkeypatch.setattr(tts_mod, "_drop_tts", lambda: None)
+    monkeypatch.setattr(tts_mod, "_drop_asr", lambda: None)
     return fake
 
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 import pytest
 import server
 from fastapi.testclient import TestClient
+from speech_service.api import deps
+from speech_service.workflows import tts_workflow
 
 
 @pytest.fixture()
@@ -10,7 +12,7 @@ def client(tmp_path, monkeypatch) -> TestClient:
     monkeypatch.setenv("LIBER_SPEECH_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("LIBER_SPEECH_RESULTS_DIR", str(tmp_path / "results"))
     monkeypatch.delenv("LIBER_SPEECH_API_KEY", raising=False)
-    server._FILE_STORE = None
+    deps.reset_file_store()
     return TestClient(server.app)
 
 
@@ -20,9 +22,11 @@ def _mock_engine(monkeypatch, captured: dict) -> None:
         captured["kwargs"] = kwargs
         return [0.0], 24000
 
-    monkeypatch.setattr(server.engine, "default_tts_model", lambda: "multilingual_v3")
-    monkeypatch.setattr(server.engine, "synthesize", fake_synthesize)
-    monkeypatch.setattr(server, "_save_wav", lambda path, sample_rate, wav: path.write_bytes(b"wav"))
+    monkeypatch.setattr(tts_workflow.engine, "default_tts_model", lambda: "multilingual_v3")
+    monkeypatch.setattr(tts_workflow.engine, "synthesize", fake_synthesize)
+    monkeypatch.setattr(
+        tts_workflow.audio_io, "save_wav", lambda path, sample_rate, wav: path.write_bytes(b"wav")
+    )
 
 
 def test_tts_v2_applies_params_and_postprocess(client: TestClient, monkeypatch) -> None:
@@ -31,10 +35,10 @@ def test_tts_v2_applies_params_and_postprocess(client: TestClient, monkeypatch) 
     speed_calls: list[float] = []
     norm_calls: list[float] = []
     monkeypatch.setattr(
-        server.postprocess, "apply_speed", lambda path, speed: speed_calls.append(speed)
+        tts_workflow.postprocess, "apply_speed", lambda path, speed: speed_calls.append(speed)
     )
     monkeypatch.setattr(
-        server.postprocess,
+        tts_workflow.postprocess,
         "apply_loudnorm",
         lambda path, target_lufs: norm_calls.append(target_lufs),
     )
@@ -99,7 +103,7 @@ def test_tts_v2_slices_prompt(client: TestClient, monkeypatch) -> None:
         target.write_bytes(b"ref")
         return target
 
-    monkeypatch.setattr(server.postprocess, "slice_audio", fake_slice)
+    monkeypatch.setattr(tts_workflow.postprocess, "slice_audio", fake_slice)
     upload = client.post(
         "/api/v2/files",
         files={"file": ("ref.wav", b"reference", "audio/wav")},

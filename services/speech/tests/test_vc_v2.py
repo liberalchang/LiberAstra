@@ -3,6 +3,8 @@ from __future__ import annotations
 import pytest
 import server
 from fastapi.testclient import TestClient
+from speech_service.api import deps
+from speech_service.workflows import vc_workflow
 
 
 @pytest.fixture()
@@ -10,7 +12,7 @@ def client(tmp_path, monkeypatch) -> TestClient:
     monkeypatch.setenv("LIBER_SPEECH_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("LIBER_SPEECH_RESULTS_DIR", str(tmp_path / "results"))
     monkeypatch.delenv("LIBER_SPEECH_API_KEY", raising=False)
-    server._FILE_STORE = None
+    deps.reset_file_store()
     return TestClient(server.app)
 
 
@@ -37,13 +39,15 @@ def test_vc_v2_params_and_model_difference(client: TestClient, monkeypatch) -> N
         )
         return [0.0], 24000
 
-    monkeypatch.setattr(server.engine, "default_vc_model", lambda: "seed-vc")
-    monkeypatch.setattr(server.engine, "convert", fake_convert)
+    monkeypatch.setattr(vc_workflow.engine, "default_vc_model", lambda: "seed-vc")
+    monkeypatch.setattr(vc_workflow.engine, "convert", fake_convert)
     monkeypatch.setattr(
-        server, "_save_audio", lambda path, audio, sample_rate: path.write_bytes(b"wav")
+        vc_workflow.audio_io,
+        "save_audio",
+        lambda path, audio, sample_rate: path.write_bytes(b"wav"),
     )
-    monkeypatch.setattr(server.postprocess, "apply_loudnorm", lambda path, target: path)
-    monkeypatch.setattr(server.postprocess, "apply_resample", lambda path, rate: path)
+    monkeypatch.setattr(vc_workflow.postprocess, "apply_loudnorm", lambda path, target: path)
+    monkeypatch.setattr(vc_workflow.postprocess, "apply_resample", lambda path, rate: path)
 
     source_id = _upload(client, "source.wav")
     prompt_id = _upload(client, "ref.wav")
