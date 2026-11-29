@@ -49,6 +49,7 @@ from speech_service.engine.vc.pipeline import (
     resolve_vc_model,
     vc_catalog,
 )
+from speech_service.engine.vc.seed_vc_adapter import _install_dac_stub
 
 __all__ = [
     "ALIASES",
@@ -62,6 +63,7 @@ __all__ = [
     "_drop_separator",
     "_drop_tts",
     "_drop_vc",
+    "_install_dac_stub",
     "_is_filesystem_model",
     "_language_code",
     "_load_tts",

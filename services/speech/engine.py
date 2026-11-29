@@ -4,6 +4,7 @@ from speech_service.engine import *  # noqa: F403
 from speech_service.engine import (
     _drop_asr,
     _drop_tts,
+    _install_dac_stub,
     _load_tts,
     _normalize_segments,
     _pad_segments,
