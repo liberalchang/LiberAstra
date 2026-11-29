@@ -9,8 +9,9 @@ from fastapi.testclient import TestClient
 SPEECH_DIR = Path(__file__).resolve().parents[2] / "services" / "speech"
 sys.path.insert(0, str(SPEECH_DIR))
 
-import engine  # noqa: E402
-import server  # noqa: E402
+from speech_service import engine  # noqa: E402
+from speech_service.adapters.audio_io import save_audio  # noqa: E402
+from speech_service.api.app import app  # noqa: E402
 
 
 def test_resolve_device_cpu() -> None:
@@ -20,7 +21,7 @@ def test_resolve_device_cpu() -> None:
 def test_health_auth_and_result_name(tmp_path, monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.setenv("LIBER_SPEECH_RESULTS_DIR", str(tmp_path))
     monkeypatch.setenv("LIBER_SPEECH_API_KEY", "secret")
-    client = TestClient(server.app)
+    client = TestClient(app)
 
     health = client.get("/api/v1/health")
     assert health.status_code == 200
@@ -71,7 +72,7 @@ def test_save_audio_transposes_channels(tmp_path) -> None:  # noqa: ANN001
     data = np.zeros((2, 100), dtype=np.float32)
     data[0] = 0.25
     path = tmp_path / "stereo.wav"
-    server._save_audio(path, data, 8000)
+    save_audio(path, data, 8000)
     loaded, sample_rate = sf.read(path, always_2d=True)
     assert sample_rate == 8000
     assert loaded.shape == (100, 2)
