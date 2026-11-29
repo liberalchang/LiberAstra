@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import engine
 import pytest
+from speech_service import engine
 from speech_service.engine.asr import router as asr_router
 
 

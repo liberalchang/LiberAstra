@@ -4,8 +4,8 @@ import hashlib
 import io
 import json
 
-import files
 import pytest
+from speech_service.adapters import file_store as files
 
 
 def test_save_resolve_delete(tmp_path) -> None:

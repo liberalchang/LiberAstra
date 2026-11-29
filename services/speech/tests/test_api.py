@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import pytest
-import server
 from fastapi.testclient import TestClient
 from speech_service.api import deps
+from speech_service.api.app import app
 
 
 @pytest.fixture()
@@ -13,7 +13,7 @@ def client(tmp_path, monkeypatch) -> TestClient:
     monkeypatch.setenv("LIBER_SPEECH_MAX_UPLOAD_BYTES", "0")
     monkeypatch.setenv("LIBER_SPEECH_MAX_MEDIA_SECONDS", "0")
     deps.reset_file_store()
-    return TestClient(server.app)
+    return TestClient(app)
 
 
 def test_upload_and_delete_without_size_limit(client: TestClient) -> None:

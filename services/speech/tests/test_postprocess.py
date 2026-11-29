@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import postprocess
 import pytest
+from speech_service.adapters import postprocess
 from speech_service.adapters import postprocess as postprocess_mod
 
 

@@ -1,16 +1,16 @@
-"""分层重构兼容性：入口 shim 与 PROJECT_ROOT / Seed-VC 路径。"""
+"""分层重构后的主入口与 PROJECT_ROOT / Seed-VC 路径。"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import server
+from speech_service.api.app import app
 from speech_service.config import PROJECT_ROOT, seed_vc_source_dir
 
 
-def test_server_app_shim() -> None:
-    assert server.app.title == "LiberAstra Speech"
-    assert "/api/v1/health" in server.app.openapi()["paths"]
+def test_app_entrypoint() -> None:
+    assert app.title == "LiberAstra Speech"
+    assert "/api/v1/health" in app.openapi()["paths"]
 
 
 def test_project_root_resolves_seed_vc() -> None:
