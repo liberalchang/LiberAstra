@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import help_api
 import pytest
+from speech_service.schemas import help_api
 
 
 def test_build_all() -> None:

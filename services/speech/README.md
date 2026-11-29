@@ -6,7 +6,7 @@
 
 在 LiberAstra「资源 → 插件」里安装并启用「Liber Speech」时：
 
-- 仓库里的 `services/speech` 由插件页安装后启动：`python -m uvicorn server:app`，端口 `5555`。语音和深度共用一份 Python 环境（含 PyTorch）。开发时在 `%LOCALAPPDATA%\LiberAstra\plugin-runtime`，安装包在 `%LOCALAPPDATA%\LiberAstra\data\plugins\runtime`。已经装过就不再重装。权重目录是 `data/plugins/speech/models`（Windows 安装包是 `%LOCALAPPDATA%\LiberAstra\data\plugins\speech\models`）。第一次合成时由服务自己下载到这个目录。
+- 仓库里的 `services/speech` 由插件页安装后启动：`python -m uvicorn speech_service.api.app:app`，端口 `5555`。语音和深度共用一份 Python 环境（含 PyTorch）。开发时在 `%LOCALAPPDATA%\LiberAstra\plugin-runtime`，安装包在 `%LOCALAPPDATA%\LiberAstra\data\plugins\runtime`。已经装过就不再重装。权重目录是 `data/plugins/speech/models`（Windows 安装包是 `%LOCALAPPDATA%\LiberAstra\data\plugins\speech\models`）。第一次合成时由服务自己下载到这个目录。
 - 已发布的 LiberSpeech 安装包在 `C:\Program Files\LiberSpeech`，用 `docker compose` 启动，权重留在安装包自己的 Docker 卷里。
 
 ## 启动
@@ -24,7 +24,7 @@ docker compose build
 docker compose up -d
 ```
 
-`docker-compose.yml` 把宿主机的 `server.py` 和 `engine.py` 只读挂进容器。改这两个文件后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
+`docker-compose.yml` 把宿主机的 `speech_service/` 和 `third_party/` 只读挂进容器。改服务源码后重启容器即可，不必每次重建镜像。改 `Dockerfile` 或 `requirements.txt` 才需要 `docker compose build`。
 
 默认端口是 `5555`。`NVIDIA_VISIBLE_DEVICES` 决定容器能看见哪一张卡。
 

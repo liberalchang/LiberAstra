@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import engine
 import pytest
+from speech_service import engine
 
 
 def test_normalize_segments_merge_and_minimum() -> None:

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import pytest
-import server
 from fastapi.testclient import TestClient
 from speech_service.api import deps
+from speech_service.api.app import app
 from speech_service.workflows import vc_workflow
 
 
@@ -13,7 +13,7 @@ def client(tmp_path, monkeypatch) -> TestClient:
     monkeypatch.setenv("LIBER_SPEECH_RESULTS_DIR", str(tmp_path / "results"))
     monkeypatch.delenv("LIBER_SPEECH_API_KEY", raising=False)
     deps.reset_file_store()
-    return TestClient(server.app)
+    return TestClient(app)
 
 
 def _upload(client: TestClient, name: str) -> str:

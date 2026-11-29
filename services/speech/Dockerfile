@@ -23,8 +23,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cu124 \
     && pip uninstall -y torchvision
 
-COPY server.py ./
 COPY speech_service ./speech_service
 COPY third_party ./third_party
 EXPOSE 5555
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "5555"]
+CMD ["uvicorn", "speech_service.api.app:app", "--host", "0.0.0.0", "--port", "5555"]

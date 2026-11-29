@@ -8,7 +8,7 @@ services:
     image: liberastra-speech:latest
     restart: unless-stopped
     # 当前镜像里 torchvision 与 torch 版本不一致。重建镜像前，每次启动先卸掉。
-    command: ["bash", "-lc", "pip uninstall -y torchvision >/dev/null 2>&1 || true; exec uvicorn server:app --host 0.0.0.0 --port 5555"]
+    command: ["bash", "-lc", "pip uninstall -y torchvision >/dev/null 2>&1 || true; exec uvicorn speech_service.api.app:app --host 0.0.0.0 --port 5555"]
     ports:
       - "5555:5555"
     environment:
@@ -36,8 +36,7 @@ services:
       - ${LIBER_SPEECH_MODELS_DIR:-speech-models}:/models
       - speech-results:/data/results
       - speech-files:/data/files
-      # 接口代码挂载进容器；收口为入口 + 源码包 + 第三方隔离目录
-      - ./server.py:/app/server.py:ro
+      # 接口代码挂载进容器；收口为源码包 + 第三方隔离目录
       - ./speech_service:/app/speech_service:ro
       - ./third_party:/app/third_party:ro
       # 中文分词模型。宿主机已有 ~/.pkuseg 时挂进来，避免再从 GitHub 下载

@@ -856,7 +856,16 @@ def start_process(plugin_id: str, row: dict[str, Any] | None = None) -> int | No
             detail="插件的 Python 环境还没安装完成。请先在插件页安装，等依赖装完再启用。",
         )
     proc = subprocess.Popen(  # noqa: S603
-        [str(py), "-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", str(port)],
+        [
+            str(py),
+            "-m",
+            "uvicorn",
+            "speech_service.api.app:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
         **kwargs,
     )
     _PROCS[plugin_id] = proc

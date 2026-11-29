@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 
 import pytest
-import validation
+from speech_service.schemas import validation
 
 
 def _codes(exc: validation.ParamValidationError) -> list[str]:

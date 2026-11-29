@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import math
 
-import params
 import pytest
+from speech_service.schemas import params
 
 
 def test_function_names() -> None:
